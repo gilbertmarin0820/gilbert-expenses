@@ -1,6 +1,18 @@
-# Gilbert Expenses v44: how to deploy
+# Gilbert Expenses v45: how to deploy
 
-This folder has everything for v44 (v43 plus a strict Content-Security-Policy). Your original files haven't been changed.
+v45 = v44 (already live) plus: **no inline styles at all**, so the Content-Security-Policy no longer needs `style-src-attr 'unsafe-inline'`, and the deployed files are the **minified** build. Nothing looks or works differently.
+
+## v45 in one minute
+
+1. Upload the contents of `gibsxpenses-v45.zip` to the root of the `gilbert-expenses` repo, replacing `index.html`, `sw.js`, `app.css`, `app.js`, `app-early.js` and `fonts/`. Keep your icons and `manifest.json`.
+2. No database change is needed for v45.
+3. Open the app, tap the "Update ready" bar (or close and reopen it twice). The cache is now `gilbert-expenses-v45`.
+
+The minified files in the zip are built from the readable source in `app/` (`python3 make/make_app.py && python3 make/make_min.py`). Edit `app/` (or better, the build inputs), never the minified copy.
+
+The rest of this file is the v44 guide, updated where v45 changed something.
+
+---
 
 ## What to upload
 
@@ -62,13 +74,17 @@ Devices still running the old version can't sync until they update. Their own da
 ## The Content-Security-Policy
 
 ```
-default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com https://ghbgxmtdlinjsfifuxyy.supabase.co https://open.er-api.com https://api.frankfurter.app https://cdn.jsdelivr.net https://api.allorigins.win https://corsproxy.io; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'
+default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com https://ghbgxmtdlinjsfifuxyy.supabase.co https://open.er-api.com https://api.frankfurter.app https://cdn.jsdelivr.net https://api.allorigins.win https://corsproxy.io; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'
 ```
 
 What it means:
 
 - Only scripts from your own site run: no inline scripts, no `eval`/`new Function`, no inline event handlers.
-- Styles come from `app.css` / `fonts.css`. **Exception:** `style-src-attr 'unsafe-inline'`. The app sets about 1,200 `style="…"` attributes in its markup and (many dynamic) in the JavaScript (bar widths, colours, show/hide), so inline style *attributes* are still allowed. This does not allow inline `<style>` elements or scripts. Moving them all to classes is a separate, large job. Browsers that don't know `style-src-attr` (before roughly 2021) would block inline styles; none of the current iOS, Android, Chrome, Firefox or Safari do.
+- Styles come only from `app.css` / `fonts.css`. **v45:** there is no exception any more. The 1,184 `style="…"` attributes (724 in `index.html`, 460 in the HTML that `app.js` builds) are gone, so an injected `style` attribute is ignored and reported. How they were replaced (`make/e8_styles.js`):
+  - Fixed styles became rules at the end of `app.css`: `[data-st=s12]…{…}`, one per distinct style string (446 rules). Each rule carries a `:not(#\#)` chain so it outranks every other selector, exactly like an inline style did.
+  - Styles the code later reads or resets through `el.style` (show/hide `display`, `opacity`, `font-size`) and every value computed at render time (bar widths, data colours) are written as `data-sd="d5"` (+ `data-sv="value|value"`) and turned into real inline styles by a small hydrator in `app-early.js`, through CSSOM, which the CSP allows. It can only set the property names in its build-time table.
+  - `${cond ? 'display:none;' : ''}` style fragments became the same ternary choosing between two attribute sets.
+  - **If you edit the app:** don't write `style="…"` in markup or template strings (the browser will drop it). Add a class to `app.css`, or set `el.style.x = …` from JavaScript after inserting the element.
 - The app can only call: its own site, Gemini, Anthropic, your Supabase project, the three JSON exchange-rate APIs (`open.er-api.com`, `api.frankfurter.app`, `cdn.jsdelivr.net`) and the two proxies (`api.allorigins.win`, `corsproxy.io`). There's no web-search endpoint in the app, so none is listed.
 - Fonts, workers and the manifest must be local; images may be local, `data:` or `blob:`; no `<base>`, no form posts, no plugins.
 - It's a `<meta>` policy, because GitHub Pages can't send headers. A meta policy can't set `frame-ancestors`, so it doesn't stop your site being framed.
@@ -94,7 +110,19 @@ notify pgrst, 'reload schema';
 
 ## Optional cleanup, a few weeks later
 
-Rows nobody has written to since the migration are old copies. Examples are the pre-v2 "legacy id" rows the app migrated away from, or devices you no longer use. Some of these may still be **plaintext** (unencrypted).
+**Status on 10 Dec 2026 (checked read-only, nothing deleted):** `public.user_data` has **1 row**, a valid 64-hex id written by v44 at 12:43 PM CT. It is your **live data, and it is still plaintext**: the device that uploads has an old sync setup with no encryption key (Settings → Sync shows "⚠ Not encrypted yet"). `public.user_data_backup_20261210` has 1 row with the same id (taken before the lockdown). There is nothing old to delete, so the SQL below must **not** be run now.
+
+To finish the encryption: on your main device, open Settings → Sync, tap **Turn off**, then turn it on again with the **same sync code**, and choose to keep this device's data when asked. The app then uploads your data **encrypted**. Depending on which id the current row uses, it either overwrites the same row (nothing left to clean up) or writes a new row and leaves the old plaintext one behind. Do the same on your other devices. Then check, and delete only a plaintext row that has an encrypted replacement:
+
+```sql
+-- every row: id prefix, last write, encrypted? (enc = 1 or 2)
+select left(user_id,8) id8, updated_at, (payload::jsonb->>'enc') enc from public.user_data order by updated_at;
+-- deletes plaintext rows ONLY if an encrypted row exists (the backup table keeps a copy)
+-- delete from public.user_data where not (payload::jsonb ? 'enc')
+--   and exists (select 1 from public.user_data e where e.payload::jsonb ? 'enc');
+```
+
+Older note from v44:
 
 ```sql
 -- every row got the migration time; rows still at that time were never re-uploaded
@@ -132,9 +160,10 @@ The app now re-uploads a plaintext cloud copy encrypted after you pull it. A leg
 
 - `supabase-lockdown.sql` was run twice (it's safe to re-run) on a throwaway local PostgreSQL 17, once with a `text` payload column and once with `jsonb`. It covered: reading a row, a missing row, inserting, a stale write being refused, the correct write, an empty `p_id` being refused when the row exists, a bad id being rejected, and direct table access by `anon` being refused. It has **not** been run against your real Supabase project.
 - Headless Chrome tests, all against a local server with every outside request blocked or mocked (AI and Supabase are never contacted). All of them listen for `securitypolicyviolation` events and CSP/console errors; any one fails the run. Results are in `_smoketest/*-results.txt`.
-  - `smoke.js`: 47/47 on both `app/` and `app-min/`. Tabs, chat (tool calling on both providers, memory cards, escaping), sync RPC, timeouts, service worker, hide-on-scroll.
+  - **v45 results** (both `app/` and `app-min/`): `smoke.js` 47/47, `density.js` 45/45, `csp.js` 92/92 (7 new style checks: no `style-src-attr`/`unsafe-inline` in the policy, an injected `style` attribute is really blocked, zero `style=` in the files, nothing left un-hydrated, hidden rows keep a real inline `display`, Escape still closes Settings). Screenshot comparison v44 vs v45: 119 + 6 screenshots (390/768/1280px, all tabs, Settings/Chat/QR, three densities, dark/light/AMOLED), no visible difference; zero CSP violations. Run any suite with `BASE=http://127.0.0.1:PORT/ node smoke.js`.
+- `smoke.js`: 47/47 on both `app/` and `app-min/`. Tabs, chat (tool calling on both providers, memory cards, escaping), sync RPC, timeouts, service worker, hide-on-scroll.
   - `density.js`: 45/45 on both. Density at 375px (touch) and 1024px; the bottom tab bar stays fixed to the bottom at 375px; tap targets ≥44px; Plan is two columns at 1024px; header offsets after a live density change. Screenshots in `screens/`.
   - `csp.js`: 85/85 on both. The policy is really enforced (an inline handler and string-to-code are blocked); zero inline handlers; per-tab functional checks (Expenses, CC Split, Hangout, Plan, Tracker, Settings, AI key, chat confirm card, print sheet); a sweep that resolves every `data-*` handler in the live DOM of all five tabs and fires 100+ controls; hide-on-scroll in all three densities; mobile taps at 375px.
   - Run: `cd _smoketest && python3 -m http.server 8765 --directory ../app & node smoke.js; node density.js; node csp.js` (for `app-min/` use port 8766, edit BASE, or `BASE=http://localhost:8766/ node csp.js`).
 - Rebuild `app/` from the single-file source: `python3 make/make_app.py`. The edits are in `make/e*.py`, and the new code is in `make/modules/*.js`. Then re-minify with `python3 make/make_min.py`. The inline-handler conversion is `make/e6_inline.py`; the policy text is `make/e7_csp.py`.
-- On every release, bump `CACHE` in sw.js **and** the `?v44` query (VER in make_app.py) together.
+- On every release, bump `CACHE` in sw.js **and** the `?v45` query (VER in make_app.py) together.
