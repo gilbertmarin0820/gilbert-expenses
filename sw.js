@@ -12,10 +12,12 @@
 //    their cache manually. Offline still works exactly as before.
 //  • Everything else (icons, manifest) — cache-first with a silent
 //    background refresh.
-//  • skipWaiting + clients.claim so a new SW takes over immediately
-//    instead of waiting for every tab to close.
+//  • A new SW installs and then WAITS. skipWaiting() runs only when the
+//    page posts SKIP_WAITING (user tapped "Update ready"), followed by a
+//    reload; otherwise it activates on the next cold start. clients.claim()
+//    runs on activate so the new worker controls open pages right away.
 // ═══════════════════════════════════════════════════════════════
-const CACHE = 'gilbert-expenses-v42';
+const CACHE = 'gilbert-expenses-v44';
 
 // How long a page load waits for the network before falling back to the cached
 // shell. Long enough that a normal mobile connection is never cut short, short
@@ -26,16 +28,32 @@ const NAV_TIMEOUT_MS = 3000;
 const APP_SHELL = [
   './',
   './index.html',
+  './app-early.js?v44',
+  './app.css?v44',
+  './app.js?v44',
   './manifest.json',
   './favicon-32.png',
   './favicon-16.png',
   './apple-touch-icon.png',
+  './fonts/fonts.css?v44',
+  './fonts/DMMono-400-latin-ext.woff2',
+  './fonts/DMMono-400-latin.woff2',
+  './fonts/DMMono-500-latin-ext.woff2',
+  './fonts/DMMono-500-latin.woff2',
+  './fonts/DMSerifDisplay-400-latin-ext.woff2',
+  './fonts/DMSerifDisplay-400-latin.woff2',
+  './fonts/Outfit-300-latin-ext.woff2',
+  './fonts/Outfit-300-latin.woff2',
 ];
 
 // The app itself. If this one is missing there is nothing to install; every
 // other entry is an icon or the manifest and must not be able to stop the
 // install on its own.
-const APP_SHELL_REQUIRED = ['./', './index.html'];
+// v43: the app is split into index.html + app-early.js + app.css + app.js;
+// without any of these there is no app, so all four are required.
+// The ?v44 query is bumped with CACHE on every release, so a new index.html
+// never pairs with a stale cached app.js (static files are cache-first).
+const APP_SHELL_REQUIRED = ['./', './index.html', './app-early.js?v44', './app.css?v44', './app.js?v44'];
 
 // Cache writes used to be fired and forgotten:
 //     caches.open(CACHE).then((cache) => cache.put(req, copy));
@@ -45,15 +63,23 @@ const APP_SHELL_REQUIRED = ['./', './index.html'];
 // just downloaded never reached the cache, which quietly defeats the whole
 // point of the network-first strategy above ("updates arrive on the very next
 // open"). event.waitUntil() keeps the worker alive until the put finishes.
-// The catch is what stops a full quota becoming an unhandled rejection.
-function cachePut(event, req, res) {
-  if (!res || !res.ok) return;
+//
+// v43: cachePut no longer calls event.waitUntil() itself. It was being called
+// from inside a .then(), i.e. AFTER the fetch handler had returned and after
+// respondWith() had settled — browsers throw InvalidStateError there, so the
+// background refresh silently never ran. The fetch handler now calls
+// event.waitUntil() SYNCHRONOUSLY on the whole network+write chain, and
+// cachePut just does the write and returns its promise.
+//
+// The clone is taken synchronously here, in the same callback that receives
+// the response and before it is handed to the page, so the body has not been
+// consumed yet. The catch stops a full quota becoming an unhandled rejection.
+function cachePut(req, res) {
+  if (!res || !res.ok) return Promise.resolve();
   const copy = res.clone();
-  event.waitUntil(
-    caches.open(CACHE)
-      .then((cache) => cache.put(req, copy))
-      .catch((err) => console.warn('[sw] cache put failed', req.url, err))
-  );
+  return caches.open(CACHE)
+    .then((cache) => cache.put(req, copy))
+    .catch((err) => console.warn('[sw] cache put failed', req.url, err));
 }
 
 self.addEventListener('install', (event) => {
@@ -136,6 +162,7 @@ self.addEventListener('fetch', (event) => {
     // is off or unsupported, so fall through to a normal fetch — and if the
     // preload itself rejected (offline), fall through too rather than let
     // that rejection stand in for the network attempt.
+    let navWrite = Promise.resolve();
     const net = Promise.resolve(event.preloadResponse)
         .catch(() => undefined)
         .then((preloaded) => preloaded || fetch(req))
@@ -143,11 +170,16 @@ self.addEventListener('fetch', (event) => {
           // ONLY a real page gets written over the cached shell. Without this
           // check a 404 or 502 from the host — a bad deploy, a paused Pages
           // build — was cached as index.html, so the app stayed broken offline
-          // long after the host recovered. The static branch below always
-          // checked res.ok; this one did not.
-          cachePut(event, req, res);
+          // long after the host recovered. cachePut checks res.ok.
+          // The clone happens here, before the page gets the response.
+          navWrite = cachePut(req, res);
           return res;
         });
+
+    // Registered synchronously, before respondWith: keeps the worker (and the
+    // preload) alive until the network response has been written to the cache,
+    // even when the deadline below already answered from cache.
+    event.waitUntil(net.then(() => navWrite, () => {}).catch(() => {}));
 
     // Offline, or slower than the deadline. The static branch below was given
     // a real 504 in 03d for exactly this reason and this branch was left as it
@@ -159,8 +191,9 @@ self.addEventListener('fetch', (event) => {
     // better to answer with, so it waits for the network after all rather than
     // showing a 504 to somebody who is merely on a slow connection.
     const fromCache = () =>
-      caches.match(req)
-        .then((hit) => hit || caches.match('./index.html'))
+      // ignoreSearch: a launch URL like ./?source=pwa still finds the shell.
+      caches.match(req, { ignoreSearch: true })
+        .then((hit) => hit || caches.match('./index.html', { ignoreSearch: true }))
         .then((hit) => hit || net.catch(() => null))
         .then((hit) => hit || offlineResponse(req))
         .catch(() => offlineResponse(req));
@@ -182,16 +215,23 @@ self.addEventListener('fetch', (event) => {
   // cached, the fetch rejects and the old `.catch(() => hit)` handed back
   // `undefined`, which throws inside the fetch handler and surfaces as an
   // opaque network error. A real 504 is returned instead.
+  // The chain is built synchronously so event.waitUntil() can be called in
+  // this tick (calling it later, after a cache hit had already answered, threw
+  // InvalidStateError and the background refresh never landed).
+  const hitP = caches.match(req);
+  let staticWrite = Promise.resolve();
+  const refresh = hitP.then((hit) =>
+    fetch(req)
+      .then((res) => {
+        staticWrite = cachePut(req, res); // clone before anyone reads the body
+        return res;
+      })
+      .catch(() => hit || null)
+  );
+  event.waitUntil(refresh.then(() => staticWrite, () => {}).catch(() => {}));
   event.respondWith(
-    caches.match(req).then((hit) => {
-      const refresh = fetch(req)
-        .then((res) => {
-          cachePut(event, req, res);
-          return res;
-        })
-        .catch(() => hit || null);
-      return hit || refresh.then((res) => res || offlineResponse(req));
-    }).catch(() => offlineResponse(req))
+    hitP.then((hit) => hit || refresh.then((res) => res || offlineResponse(req)))
+      .catch(() => offlineResponse(req))
   );
 });
 

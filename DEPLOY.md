@@ -1,0 +1,140 @@
+# Gilbert Expenses v44: how to deploy
+
+This folder has everything for v44 (v43 plus a strict Content-Security-Policy). Your original files haven't been changed.
+
+## What to upload
+
+Deploy **one** of these folders to your GitHub Pages repo, replacing the old `index.html` and `sw.js`:
+
+- `app/`: readable source (recommended, so you can keep editing it)
+  - `index.html`, `app-early.js`, `app.css`, `app.js`, `sw.js`, `fonts/` (self-hosted Google Fonts, SIL OFL)
+- `app-min/`: the same files minified (about 154 KB gzipped for app.js instead of 271 KB). It passed the same tests as `app/` (47 general, 45 density/layout, 85 CSP/behaviour). Edit `app/` and re-minify; don't edit the minified copy.
+
+**Keep your existing `manifest.json`, `favicon-32.png`, `favicon-16.png` and `apple-touch-icon.png`** in the same folder. They weren't among the files I received, so they aren't included here.
+
+`sw.js` at the top level of this folder (with `sw.diff`) is only for the old single-file build. If you deploy `app/` or `app-min/`, use the `sw.js` inside that folder.
+
+## Order of operations
+
+The new app and the database change go out **together**. The old app talks to the table directly, which the SQL blocks. The new app only uses the new functions.
+
+### 1. Back up the Supabase table first
+
+In Supabase, open the **SQL editor** and run:
+
+```sql
+create table public.user_data_backup_v42 as table public.user_data;
+select count(*) from public.user_data_backup_v42;   -- should match user_data
+```
+
+Also export a backup file from the app (Settings → Export) on your main device.
+
+### 2. Run the lockdown SQL
+
+Open `supabase-lockdown.sql`, paste the whole file into the SQL editor and run it. It:
+
+- checks that `public.user_data` with `user_id` and `payload` exists, and stops if it doesn't;
+- adds an `updated_at` column (existing rows get the current time);
+- turns on row-level security with no policies, removes every existing policy, and revokes table access from `anon` and `authenticated`;
+- creates `get_backup(p_id)` and `put_backup(p_id, p_payload, p_expected_updated_at)`. `put_backup` only writes if nobody else wrote since you last read, which stops two devices silently overwriting each other. `p_id` must be a 64-character hex id.
+
+Quick check, in the same editor:
+
+```sql
+select public.get_backup(repeat('0', 64));   -- null
+set role anon; select count(*) from public.user_data;   -- permission denied (good)
+reset role;
+```
+
+### 3. Deploy the new files right away
+
+Push `app/` (or `app-min/`) plus your icons and manifest. Open the app, and when the "Update ready" bar appears, tap it.
+
+### 4. Test with two devices
+
+1. On device A: Settings → Sync → **Upload**. It should say "✓ Uploaded to cloud."
+2. On device B (updated to v44): make a change and wait a few seconds for the auto-upload.
+3. On device A: change something **without** reloading, then tap Upload. You should get the "cloud has newer data" prompt, not a silent overwrite.
+4. Choose OK (load cloud) and check B's change is there.
+
+Devices still running the old version can't sync until they update. Their own data is safe, and they just log a failed upload. Open the app on each device and tap the update bar.
+
+## The Content-Security-Policy
+
+```
+default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com https://ghbgxmtdlinjsfifuxyy.supabase.co https://open.er-api.com https://api.frankfurter.app https://cdn.jsdelivr.net https://api.allorigins.win https://corsproxy.io; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'
+```
+
+What it means:
+
+- Only scripts from your own site run: no inline scripts, no `eval`/`new Function`, no inline event handlers.
+- Styles come from `app.css` / `fonts.css`. **Exception:** `style-src-attr 'unsafe-inline'`. The app sets about 1,200 `style="…"` attributes in its markup and (many dynamic) in the JavaScript (bar widths, colours, show/hide), so inline style *attributes* are still allowed. This does not allow inline `<style>` elements or scripts. Moving them all to classes is a separate, large job. Browsers that don't know `style-src-attr` (before roughly 2021) would block inline styles; none of the current iOS, Android, Chrome, Firefox or Safari do.
+- The app can only call: its own site, Gemini, Anthropic, your Supabase project, the three JSON exchange-rate APIs (`open.er-api.com`, `api.frankfurter.app`, `cdn.jsdelivr.net`) and the two proxies (`api.allorigins.win`, `corsproxy.io`). There's no web-search endpoint in the app, so none is listed.
+- Fonts, workers and the manifest must be local; images may be local, `data:` or `blob:`; no `<base>`, no form posts, no plugins.
+- It's a `<meta>` policy, because GitHub Pages can't send headers. A meta policy can't set `frame-ancestors`, so it doesn't stop your site being framed.
+- To switch the policy off without rolling anything else back: delete the `<meta http-equiv="Content-Security-Policy" …>` line from `index.html`, bump `CACHE` in `sw.js`, and redeploy.
+- If something stops working after deploy, open the browser console: a blocked request or script is reported there as "violates the following Content Security Policy directive", with the directive name.
+
+## Rollback
+
+1. Re-deploy the previous `index.html` and `sw.js`, and bump the old sw.js `CACHE` to a new name such as `gilbert-expenses-v42b` so devices pick it up.
+2. In the SQL editor, restore direct access the way it was. **This reopens the table to anyone with the publishable key**, as it was before:
+
+```sql
+begin;
+drop function if exists public.put_backup(text, text, timestamptz);
+drop function if exists public.get_backup(text);
+alter table public.user_data disable row level security;
+grant select, insert, update, delete on public.user_data to anon, authenticated;
+commit;
+notify pgrst, 'reload schema';
+```
+
+3. If data was damaged: `truncate public.user_data; insert into public.user_data (user_id, payload) select user_id, payload from public.user_data_backup_v42;` (add any other columns your table has to both lists).
+
+## Optional cleanup, a few weeks later
+
+Rows nobody has written to since the migration are old copies. Examples are the pre-v2 "legacy id" rows the app migrated away from, or devices you no longer use. Some of these may still be **plaintext** (unencrypted).
+
+```sql
+-- every row got the migration time; rows still at that time were never re-uploaded
+select user_id, updated_at, left(payload::text, 40) from public.user_data order by updated_at;
+-- after checking, delete the stale ones:
+-- delete from public.user_data where updated_at < '<a date after you migrated all devices>';
+```
+
+The app now re-uploads a plaintext cloud copy encrypted after you pull it. A legacy-id row is left behind under its old id, though, so this cleanup is the only way to remove it.
+
+## What's new in the app (summary)
+
+- **Sync:** uses the RPC functions, has a 15 s timeout, gives clear error messages, writes conditionally (no two-device race), and re-encrypts old plaintext copies.
+- **Network:** every request (exchange rates, sync, AI) goes through one timeout helper. AI requests get 60 s, and the error says which service timed out. The JSON exchange-rate sources are tried before the proxy scrapers.
+- **Backups:** a reminder banner appears when the last export file is more than 7 days old (or you've never exported, 7 days after first using v43). It shows immediately when the 5 MB local storage bucket is 85% full or a save fails for lack of space. "Later" snoozes it for a day.
+- **Storage:** the "storage full" warning only shows for real quota errors. The chat summary also lives in IndexedDB, next to the QR images and chat log that were already moved there.
+- **Numbers:** a comma is a thousands separator only when exactly 3 digits follow ("12,500" → 12500). "12,5" now reads as 12.5 instead of 125.
+- **Accessibility:** pinch-zoom works again, form fields use a 16 px font (so iOS doesn't zoom in), and icon-only buttons get a label from their tooltip.
+- **Content-Security-Policy (v44):** `index.html` carries a strict policy in a `<meta>` tag (below). To make that possible, **every** inline `onclick/oninput/onchange/onkeydown/onblur` is gone: 152 in the markup were converted in v43, and in v44 the remaining 68 in the markup and 163 in the JavaScript-built HTML. Buttons and fields now carry `data-action="functionName"` (click) or `data-oninput` / `data-onchange` / `data-onkeydown` / `data-onblur`, with JSON arguments in `data-args`, and one delegator in `app.js` runs them. It only runs names on a build-time allow-list (`__ACTIONS`), so injected markup can't call arbitrary functions. Handlers that were more than a single call (for example `x[i].amt=this.value; save()`) became small named functions `__h1…__hN` at the end of `app.js`. The print sheet's CSS is now applied from script, not an inline `<style>`.
+- **If you edit the app:** don't write `onclick="..."` in markup or template strings (it will be blocked). Use `data-action="myFunction"`, or in a template literal `${dA('myFunction', [id, 'text'])}` (and `dA('fn', [args], 'input')` for other events). `myFunction` must be a top-level function; the build adds it to the allow-list. If you add a new outside service, add its origin to `connect-src` in `make/e7_csp.py` and rebuild, or the browser will block the call. The same applies if you ever change the Supabase project URL.
+- **Headers:** the top bar slides away when you scroll down and comes back as soon as you scroll up. On desktop the tab and exchange-rate bar slide away with it. The mobile bottom tabs and table column headers stay put (v44 fixes a bug from v43 where the bottom tab bar was pulled out of place on phones). The headers always show near the top of the page, never hide while you're using a control in them, and switch instantly if "reduce motion" is on. A button that just kept focus after you tapped it (for example ⚙️ after closing Settings) no longer holds the header in place; typing in a header field or keyboard focus still does.
+- **Display density (Settings → Appearance):** Compact / Comfortable / Spacious. Comfortable is the default and looks exactly like v42. The choice is saved on this device only (`va_density`), so it doesn't sync. It's applied by `app-early.js` before the page draws, so there's no flash. On touch screens every button, field and tab keeps a tap area of at least 44px in every density. Compact makes the tap area bigger than the visible button, not the button smaller.
+- **Wider screens:** from 600px the small inner two-column grids stay two-column. From 900px the page goes up to 1240px wide (1400px from 1400px), and the Plan, CC Split and Hangout pages lay their sections out in two columns. Sections holding a table or chart span the full width.
+- **AI keys:** a warning that keys are stored unencrypted on the device, a renamed "Forget key" button, and "Forget all AI keys".
+- **AI assistant:**
+  - It can call local tools: spending totals, transaction search, month summary, bills due soon, savings goals, net worth, money owed, insights, currency conversion, any app section in detail, and remembering a preference. Your device computes the numbers; the model only decides what to look up. Up to 5 tool rounds per question.
+  - It gets a compact summary instead of the full data dump. A checkbox brings back the old full snapshot.
+  - It has a new system prompt, plus an "About me / instructions" field.
+  - A model picker offers a fast and a stronger option per provider, with an option to use the stronger one for photos and statements.
+  - Memories need your confirmation, and you can see and delete them in Settings.
+  - After about 20 messages, older chat turns are summarized (one extra request).
+- **Insights:** chat commands `recap`, `alerts` and `forecast`. Last month's recap appears automatically on your first open of a new month. You get one alert per category per month when a category runs a set % above its 3-month average. All of this is computed on the device; with a key set, the AI only rewords it, and its wording is dropped if any peso figure doesn't match.
+
+## How this was checked, and how to rebuild
+
+- `supabase-lockdown.sql` was run twice (it's safe to re-run) on a throwaway local PostgreSQL 17, once with a `text` payload column and once with `jsonb`. It covered: reading a row, a missing row, inserting, a stale write being refused, the correct write, an empty `p_id` being refused when the row exists, a bad id being rejected, and direct table access by `anon` being refused. It has **not** been run against your real Supabase project.
+- Headless Chrome tests, all against a local server with every outside request blocked or mocked (AI and Supabase are never contacted). All of them listen for `securitypolicyviolation` events and CSP/console errors; any one fails the run. Results are in `_smoketest/*-results.txt`.
+  - `smoke.js`: 47/47 on both `app/` and `app-min/`. Tabs, chat (tool calling on both providers, memory cards, escaping), sync RPC, timeouts, service worker, hide-on-scroll.
+  - `density.js`: 45/45 on both. Density at 375px (touch) and 1024px; the bottom tab bar stays fixed to the bottom at 375px; tap targets ≥44px; Plan is two columns at 1024px; header offsets after a live density change. Screenshots in `screens/`.
+  - `csp.js`: 85/85 on both. The policy is really enforced (an inline handler and string-to-code are blocked); zero inline handlers; per-tab functional checks (Expenses, CC Split, Hangout, Plan, Tracker, Settings, AI key, chat confirm card, print sheet); a sweep that resolves every `data-*` handler in the live DOM of all five tabs and fires 100+ controls; hide-on-scroll in all three densities; mobile taps at 375px.
+  - Run: `cd _smoketest && python3 -m http.server 8765 --directory ../app & node smoke.js; node density.js; node csp.js` (for `app-min/` use port 8766, edit BASE, or `BASE=http://localhost:8766/ node csp.js`).
+- Rebuild `app/` from the single-file source: `python3 make/make_app.py`. The edits are in `make/e*.py`, and the new code is in `make/modules/*.js`. Then re-minify with `python3 make/make_min.py`. The inline-handler conversion is `make/e6_inline.py`; the policy text is `make/e7_csp.py`.
+- On every release, bump `CACHE` in sw.js **and** the `?v44` query (VER in make_app.py) together.
