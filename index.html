@@ -22,10 +22,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <!-- Apply saved theme BEFORE first paint so there's no dark→light flash -->
-<script src="app-early.js?v45"></script>
+<script src="app-early.js?v46"></script>
 
-<link rel="stylesheet" href="fonts/fonts.css?v45">
-<link rel="stylesheet" href="app.css?v45">
+<link rel="stylesheet" href="fonts/fonts.css?v46">
+<link rel="stylesheet" href="app.css?v46">
 </head>
 <body>
 
@@ -96,6 +96,34 @@
         <button type="button" id="densityBtnCompact" role="radio" data-action="setDensity" data-args='["compact"]'>Compact</button>
         <button type="button" id="densityBtnComfortable" role="radio" data-action="setDensity" data-args='["comfortable"]'>Comfortable</button>
         <button type="button" id="densityBtnSpacious" role="radio" data-action="setDensity" data-args='["spacious"]'>Spacious</button>
+      </div>
+    </div>
+
+    <!-- Bill reminders (v46) -->
+    <div data-st="s9" id="remSection">
+      <div data-st="s10" data-sd="d5">🔔 Bill reminders</div>
+      <div data-st="s11" data-sd="d6">
+        The app already knows when your bills, subscriptions, installments and PayLater are due. With this on, anything <strong data-st="s16">due today, overdue or coming up</strong> shows in a card at the top, a number appears on the Plan tab (and on the app icon where your phone allows it), and ticking a bill paid clears it. Reminders show when you <strong data-st="s16">open the app</strong> &mdash; nothing can ring while it is closed.
+      </div>
+      <label class="rem-row"><input type="checkbox" id="remOn" data-onchange="remSetOn" data-onchange-args='["$this.checked"]'><span>Remind me about bills</span></label>
+      <div id="remOpts">
+        <label class="rem-row"><span>Warn me</span>
+          <select id="remDays" class="trkr-select" data-onchange="remSetDays" data-onchange-args='["$this.value"]'>
+            <option value="0">only when due today or overdue</option>
+            <option value="1">1 day before</option>
+            <option value="2">2 days before</option>
+            <option value="3">3 days before</option>
+            <option value="5">5 days before</option>
+            <option value="7">7 days before</option>
+          </select>
+        </label>
+        <div class="rem-notif">
+          <div class="rem-notif-title">Phone notifications <span class="rem-opt">optional</span></div>
+          <div id="remNotifText" class="rem-note"></div>
+          <button type="button" id="remNotifOn" data-action="remEnableNotifications" data-st="s23" data-sd="d7">🔔 Turn on notifications</button>
+          <button type="button" id="remNotifOff" class="rec-hide" data-action="remDisableNotifications" data-st="s27" data-sd="d6">Turn off notifications on this device</button>
+          <div class="rem-note">A notice appears once per bill per day, when you open the app or come back to it. On iPhone this needs the app added to your Home Screen (iOS 16.4 or newer).</div>
+        </div>
       </div>
     </div>
 
@@ -2115,6 +2143,7 @@
       <div data-st="s271" data-sd="d0">
         <button class="ldg-btn" data-action="splitOpen" data-args='[0]' title="Break one payment into several categories">&#9974; Split this across categories</button>
         <button class="ldg-btn" id="ldgRefundBtn" data-action="ledgerToggleRefund" title="Money that came back on a purchase — logged against the same category, so it nets off what you spent">&#8617; Refund</button>
+        <button class="ldg-btn" id="ldgRecBtn" data-action="recOpenFromForm" title="Log this automatically every month, week or payday">&#128257; Repeat this</button>
       </div>
 
       <!-- SPLIT COMPOSER. Static shell for the same reason the quick-add form
@@ -2186,6 +2215,17 @@
         <button class="add-btn" data-st="s105" data-action="capAdd">+ Add cap</button>
         <div class="cap-note">A cap applies every month and gets its own bar below. It is a spending limit, not a bill — your Net Summary and obligations are untouched.</div>
       </div>
+
+      <!-- RECURRING ENTRIES (v46). Static shell; #recSummary is filled by recRenderSummary(). -->
+      <div class="cap-wrap rec-wrap" id="recWrap">
+        <div class="cap-hd">🔁 Recurring entries
+          <span class="cap-hd-sub">rent, salary, allowances — logged for you on their day</span>
+        </div>
+        <div class="rec-summary" id="recSummary"></div>
+        <button class="ldg-btn primary" data-action="recOpen">⚙ Manage / add recurring entries</button>
+        <div class="cap-note">When you open the app, anything that came due since last time is added to the ledger once (missed days are caught up, never doubled). Rows added this way carry a 🔁 auto marker. Income rows are shown but never counted as spending.</div>
+      </div>
+
 
       <div id="ledgerBody"></div>
     </div>
@@ -2308,6 +2348,57 @@
 
 <div id="toast" class="toast"></div>
 
-<script src="app.js?v45"></script>
+<!-- RECURRING ENTRIES: manage screen (v46) -->
+<div id="recModal" class="rec-modal" role="dialog" aria-modal="true" aria-labelledby="recTitle">
+  <div class="rec-panel">
+    <div class="rec-head">
+      <div class="rec-title" id="recTitle">🔁 Recurring entries</div>
+      <button type="button" class="rec-close" data-action="recClose" title="Close">✕</button>
+    </div>
+    <div class="rec-intro">Set something up once and the app logs it for you on its day. If you were away, the missed ones are added when you open the app &mdash; each date only once.</div>
+    <div id="recList"></div>
+    <div class="rec-form" id="recForm">
+      <div class="rec-form-title" id="recFormTitle">Add a recurring entry</div>
+      <div class="rec-grid">
+        <label class="rec-f"><span>Name</span>
+          <input id="recName" class="ldg-in" type="text" list="ldgCatList" maxlength="60" placeholder="e.g. Rent, Salary, Allowance" autocomplete="off" data-oninput="recFormChanged"></label>
+        <label class="rec-f"><span>Amount ₱</span>
+          <input id="recAmt" class="ldg-in" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" data-oninput="recFormChanged"></label>
+        <label class="rec-f"><span>Type</span>
+          <select id="recKind" class="ldg-in" data-onchange="recFormChanged">
+            <option value="expense">Expense (money out)</option>
+            <option value="income">Income (money in)</option>
+          </select></label>
+        <label class="rec-f"><span>Repeats</span>
+          <select id="recFreq" class="ldg-in" data-onchange="recFormChanged">
+            <option value="monthly">Every month</option>
+            <option value="semimonthly">Twice a month (15th &amp; last day)</option>
+            <option value="biweekly">Every 2 weeks</option>
+            <option value="weekly">Every week</option>
+          </select></label>
+        <label class="rec-f" id="recDayWrap"><span>Day of the month (29–31 = last day of short months)</span>
+          <input id="recDay" class="ldg-in" type="number" inputmode="numeric" min="1" max="31" step="1" data-oninput="recFormChanged"></label>
+        <label class="rec-f rec-hide" id="recDowWrap"><span>Day of the week</span>
+          <select id="recDow" class="ldg-in" data-onchange="recFormChanged">
+            <option value="0">Sunday</option><option value="1">Monday</option><option value="2">Tuesday</option>
+            <option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option>
+          </select></label>
+        <label class="rec-f"><span id="recStartLbl">Starts on</span>
+          <input id="recStart" class="ldg-in" type="date" data-onchange="recFormChanged" data-oninput="recFormChanged"></label>
+        <label class="rec-f" id="recAcctWrap"><span>Paid from (optional)</span>
+          <select id="recAcct" class="ldg-in"></select></label>
+        <label class="rec-f rec-wide"><span>Note (optional)</span>
+          <input id="recNote" class="ldg-in" type="text" maxlength="120" placeholder="e.g. landlord, 13th month" autocomplete="off"></label>
+      </div>
+      <div class="rec-preview" id="recPreview"></div>
+      <div class="rec-btns">
+        <button type="button" class="add-btn" id="recSaveBtn" data-action="recSubmit">+ Save recurring entry</button>
+        <button type="button" class="ldg-btn rec-hide" id="recCancelBtn" data-action="recFormReset">Cancel edit</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js?v46"></script>
 </body>
 </html>

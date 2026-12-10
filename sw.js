@@ -17,7 +17,7 @@
 //    reload; otherwise it activates on the next cold start. clients.claim()
 //    runs on activate so the new worker controls open pages right away.
 // ═══════════════════════════════════════════════════════════════
-const CACHE = 'gilbert-expenses-v45';
+const CACHE = 'gilbert-expenses-v46';
 
 // How long a page load waits for the network before falling back to the cached
 // shell. Long enough that a normal mobile connection is never cut short, short
@@ -28,14 +28,14 @@ const NAV_TIMEOUT_MS = 3000;
 const APP_SHELL = [
   './',
   './index.html',
-  './app-early.js?v45',
-  './app.css?v45',
-  './app.js?v45',
+  './app-early.js?v46',
+  './app.css?v46',
+  './app.js?v46',
   './manifest.json',
   './favicon-32.png',
   './favicon-16.png',
   './apple-touch-icon.png',
-  './fonts/fonts.css?v45',
+  './fonts/fonts.css?v46',
   './fonts/DMMono-400-latin-ext.woff2',
   './fonts/DMMono-400-latin.woff2',
   './fonts/DMMono-500-latin-ext.woff2',
@@ -51,9 +51,9 @@ const APP_SHELL = [
 // install on its own.
 // v43: the app is split into index.html + app-early.js + app.css + app.js;
 // without any of these there is no app, so all four are required.
-// The ?v45 query is bumped with CACHE on every release, so a new index.html
+// The ?v46 query is bumped with CACHE on every release, so a new index.html
 // never pairs with a stale cached app.js (static files are cache-first).
-const APP_SHELL_REQUIRED = ['./', './index.html', './app-early.js?v45', './app.css?v45', './app.js?v45'];
+const APP_SHELL_REQUIRED = ['./', './index.html', './app-early.js?v46', './app.css?v46', './app.js?v46'];
 
 // Cache writes used to be fired and forgotten:
 //     caches.open(CACHE).then((cache) => cache.put(req, copy));
@@ -242,3 +242,17 @@ function offlineResponse(req) {
     headers: { 'Content-Type': 'text/plain; charset=utf-8' },
   });
 }
+
+// v46: tapping a bill-reminder notification brings the app forward (or opens it).
+// The notification itself is shown by the page (reg.showNotification) when the
+// app is opened; there is no push server, so nothing is shown while it is closed.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) {
+      if ('focus' in c) { try { await c.focus(); return; } catch (e) {} }
+    }
+    if (self.clients.openWindow) await self.clients.openWindow('./');
+  })());
+});

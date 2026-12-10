@@ -1,4 +1,62 @@
-# Gilbert Expenses v45: how to deploy
+# Gilbert Expenses v46: how to deploy
+
+v46 = v45 plus two features you picked, **Bill reminders** and **Recurring entries**, and one bug fix. The deployed files are still the minified build, the security policy is unchanged (still no inline styles or scripts).
+
+## v46 in one minute
+
+1. Upload the contents of `gibsxpenses-v46.zip` to the root of the `gilbert-expenses` repo, replacing `index.html`, `sw.js`, `app.css`, `app.js`, `app-early.js` and `fonts/`. Keep your icons and `manifest.json`.
+2. No database change is needed. The new settings and rules sync through the same encrypted cloud copy as everything else.
+3. Open the app, tap the "Update ready" bar (or close and reopen it twice). The cache is now `gilbert-expenses-v46`.
+
+## What's new
+
+### Bill reminders (Settings → 🔔 Bill reminders)
+- A card at the top of the app lists bills that are **overdue, due today, or due within N days**: bills on the checklist, subscriptions, installments and PayLater. Default: **2 days**. Choose today-only, 1, 2, 3, 5 or 7 days, or switch reminders off. (The v45 card always looked 5 days ahead; it now follows this setting.)
+- Tap a bill to **tick it paid**, exactly as on the Plan tab's checklist (the same tick, with the same ledger logging, as there). Tap **↗** to jump to that bill on the checklist. A bill already ticked this month never shows.
+- ✕ hides the listed bills **until tomorrow**. A different bill that comes due later the same day still shows.
+- A red **count badge on the Plan tab**, and on the **app icon** where the phone allows it (Android Chrome installed app, Windows/Mac installed app, iOS 16.4+ Home Screen app).
+- **Phone notifications are opt-in.** Settings has a button, "Turn on notifications"; nothing is ever asked automatically. Once on, when you open the app or come back to it you get one notice listing what is due, at most **once per bill per day**, and never for a bill you dismissed. It is a local notification: there is no push server, so **nothing can ring while the app is closed**. On iPhone this only works if the app is added to the Home Screen (iOS 16.4 or newer).
+- The assistant can answer "what's due?" (existing tool) and now also "what's recurring?" (new read-only tool `recurring_rules`).
+
+### Recurring entries (Plan tab → Spending ledger → 🔁 Recurring entries)
+- Press **Manage / add recurring entries**, or type a spend in the ledger form and press **🔁 Repeat this** to start from it. Each rule has a name, amount, **expense or income** (rent, salary, allowance...), and a schedule:
+  - every month on day X (29, 30 or 31 use the **last day** of shorter months: Jan 31 → Feb 28/29),
+  - twice a month (15th and last day, the usual payday),
+  - every 2 weeks,
+  - every week.
+- When you **open the app or come back to it**, anything that came due since last time is added to the ledger: missed days are **caught up** (up to about 13 months back), and each date is added **only once**. You get a toast like "🔁 Added 2 recurring entries". Posted rows carry a **🔁 auto** marker.
+- The manage screen lists every rule with its next dates, and lets you **edit, pause/resume or delete** it. Editing or resuming applies **from today on** (nothing is back-filled). Deleting a rule keeps the rows it already added. If you delete a posted row, it is **not** added again.
+- **Income** rows (salary, allowance) show in green in the ledger, but are **never counted as spending**, like transfers. They do not change your balances or Net Summary.
+- If you add a recurring *expense* with the same name as a bill already on your checklist, the form warns you: ticking that bill also logs it, so it would be counted twice.
+- Two devices on the same sync code: each occurrence has a fixed id (`rule@date`). A ledger never holds the same id twice, the catch-up waits for the "newer data in the cloud?" check before posting, and restoring/syncing cloud data also removes any duplicate id.
+
+### Bug fix (existing since before v45)
+**Ticked bills were un-ticked every time the app was reloaded.** The checklist was reset at start-up before the saved ticks were read. That would also have made reminders nag about bills you had already paid. Ticks now survive a reload.
+
+## New storage keys
+- `va_recurring`: the rules and each rule's "handled through" date (backed up, exported, synced, per profile).
+- `va_reminder_prefs`: reminders on/off and days ahead (backed up, synced, per profile).
+- `va_rem_local`: this device's notification opt-in and today's dismissed/notified bills (not synced).
+
+## Limits
+- Reminders and recurring entries run **when the app is opened or brought to the foreground**. Nothing runs while it is closed, so a payday is logged the next time you open the app (dated correctly).
+- Notifications need your permission, are local only, and need the app on the Home Screen on iPhone (16.4+). Some browsers don't show them to a tab that is already in front of you; the card and badge always work.
+- The icon badge is only set by browsers that support it. The Plan-tab badge always shows.
+- Recurring entries do not move account balances (like a ticked bill with "never move balance"). The optional "Paid from" account is a label only.
+
+## Tests (v46)
+- `_smoketest/v46.js`: **99** checks (month-end dates, catch-up after 3 missed months, no duplicates on reopen, dedupe after sync, reminder window, dismissal, notifications, manage screen, AI tool, tap targets in all three densities, zero CSP violations, zero JS errors). Plus the earlier suites: `smoke.js` 47, `density.js` 45, `csp.js` 92. Run on both `app/` and `app-min/`.
+- Run: `cd _smoketest && python3 -m http.server 8765 --directory ../app & BASE=http://localhost:8765/ node v46.js` (use `app-min/` and port 8766 for the minified build).
+- Screenshots: `_visual/v46/` (390px and 1280px, dark, light, AMOLED; compact and spacious samples).
+
+## Building
+`app/` is now the readable source. v46 was applied on top of the untouched v45 copy (`v45-snapshot/`) by `make/v46/apply_v46.py` (the changes are written as patches, so they can be read there). Minify with `python3 make/make_min.py`. Do **not** run `make/make_app.py` any more: it rebuilds v45 from the single-file source and would drop v46. On every release, bump `CACHE` in `sw.js` **and** the `?v46` query in `index.html` and `sw.js` together.
+
+---
+
+# Earlier: v45
+
+## v45 notes (still valid)
 
 v45 = v44 (already live) plus: **no inline styles at all**, so the Content-Security-Policy no longer needs `style-src-attr 'unsafe-inline'`, and the deployed files are the **minified** build. Nothing looks or works differently.
 
