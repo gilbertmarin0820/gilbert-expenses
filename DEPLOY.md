@@ -1,4 +1,29 @@
-# Gilbert Expenses v46: how to deploy
+# Gilbert Expenses v47: how to deploy
+
+v47 = v46 plus one layout change: **CC Split, Hangout and Plan are one column on every screen size.** Nothing else changed: same features, data and security policy.
+
+## v47 in one minute
+
+1. Upload the contents of `gibsxpenses-v47.zip` to the root of the `gilbert-expenses` repo, replacing `index.html`, `sw.js`, `app.css`, `app.js`, `app-early.js` and `fonts/`. Keep your icons and `manifest.json`.
+2. No database change.
+3. Open the app, tap the "Update ready" bar (or close and reopen it twice). The cache is now `gilbert-expenses-v47`.
+
+## What changed
+- Since v43, on screens **900 px and wider** (computer, tablet in landscape) these three tabs put their sections in **two columns**. Each row was as tall as its tallest card, so a short card (People, Wishlist, Session history...) sat next to a tall one (Store purchases, "What If", Ledger) and left a big empty block beside it. On Plan the "What If" card also stuck out past the right edge of the page.
+- v47 removes that two-column rule (`app.css`, the v43 "RESPONSIVE LAYOUT" block). The sections now stack in a single full-width column, the same width as the Expenses and Tracker tabs (up to 1240 px, 1400 px on very wide screens).
+- Phones and screens under 900 px were already one column and look **pixel-for-pixel the same** as v46. Other tabs are unchanged.
+
+## Tests (v47)
+Both `app/` and `app-min/`: `smoke.js` 47/47, `density.js` 47/47 (the old "Plan in two columns at 1024 px" check now checks that Plan, CC Split and Hangout are one full-width column), `csp.js` 92/92, `v46.js` 99/99. Zero CSP violations and zero JS errors. Run smoke with `VER=v47`. Run `csp.js` without `APPJS` pointing at the minified file (it reads handler names from the readable `app/app.js`).
+Screenshots: `_visual/v47-before/`, `_visual/v47-after/` (390, 768, 1280 px; compact, comfortable, spacious; dark), side-by-side pairs in `_visual/v47-compare/`. The script is `_visual/v47shots.js`.
+
+## Building
+Same as v46: edit `app/`, then `python3 make/make_min.py`. Do not run `make/make_app.py`. `v46-snapshot/` is the untouched v46 source.
+
+---
+
+# Earlier: v46
+
 
 v46 = v45 plus two features you picked, **Bill reminders** and **Recurring entries**, and one bug fix. The deployed files are still the minified build, the security policy is unchanged (still no inline styles or scripts).
 
