@@ -1,4 +1,53 @@
-# Gilbert Expenses v48: how to deploy
+# Gilbert Expenses v49: how to deploy
+
+v49 = v48 plus **bank-style savings interest**. The interest on each Savings Allocation is now worked out the way MariBank, Maya and GoTyme do it: every day on that day's balance, credited on the bank's schedule, with your own tax %, a 365/360-day option and tiered rates. Same security policy (no inline styles or scripts), no database change.
+
+## v49 in one minute
+1. Upload the contents of `gibsxpenses-v49.zip` to the root of the `gilbert-expenses` repo, replacing `index.html`, `sw.js`, `app.css`, `app.js`, `app-early.js` and `fonts/`. Keep your icons and `manifest.json`.
+2. No database change. The new fields are added to each allocation inside the same encrypted cloud copy; an older device/backup without them still loads.
+3. Open the app and tap the "Update ready" bar (or close and reopen it twice). The cache is now `gilbert-expenses-v49`.
+
+## What changed in the interest maths
+- **Daily interest = that day's balance × annual rate ÷ 365 (or 360), minus withholding tax** (20% by default, editable per allocation).
+- **Paid daily**: each day's net interest (rounded to the nearest centavo; the sub-centavo remainder is carried) is added to the balance and compounds daily.
+- **Paid monthly**: accrues daily on the daily balance and is credited at the end of the month (it lands on the 1st, like GoTyme), or on a **credit day** you pick (31 always means the last day of the month).
+- **Paid yearly**: credited on the anniversary of the start date.
+- **Deposits and withdrawals count from the day they happen.** Every save notes any balance change that did not come from interest as a dated deposit/withdrawal (`intHist`), so a ₱50,000 deposit on the 16th earns from the 16th only. Typing, transfers, chat commands and ledger moves are all noticed. Old data starts clean: nothing is back-dated.
+- **Catching up when you open the app is done day by day**, so the result is the same whether you open it on day 10 and day 30 or only on day 30 (tested).
+- **Yearly estimate** (the "≈ …/yr" line and the Est. interest total) is now a 365-day projection that includes compounding, and shows the net effective yield.
+- **Month-end drift fixed**: a credit day of 31 stays on the 31st (Jan 31, Feb 28, Mar 31, Apr 30…) instead of sliding to the 28th for good.
+- **Tiered rates**: bands of the balance (up to ₱X at r%, …, above that at r%). "Each part earns its band's rate" (Maya style) or "the whole balance earns its band's rate" (how MariBank words its ₱1,000,000 threshold).
+- **Plan-tab Savings Interest Calculator** uses the same engine, with its own **tax %**, **year length** and a **bank preset**.
+- Changing a setting (rate, tax, schedule, tiers) first settles everything owed under the OLD setting through yesterday; the new setting starts today.
+
+## Bank presets (⚙ on an allocation, or Bank preset in the calculator). Every value stays editable. Checked Dec 10, 2026.
+| Preset | Rate | Tiers | Accrual / credit | Basis | Tax | Source |
+|---|---|---|---|---|---|---|
+| MariBank Savings | 3.25% p.a. up to ₱1,000,000; 3.75% above | whole-balance band | credited daily on the previous day's balance | 365 (not stated by the bank, assumed) | 20% | maribank.ph/fees-rates, maribank.ph/product/savings |
+| Maya Savings | 3% p.a. base on the whole balance (since Apr/May 2026); boosts 5%–15% p.a. on the first ₱100,000 only | first band ₱100,000 (type your boosted rate there), then 3% | end-of-day balance × rate × 1/365, credited the next day | 365 | 20% | mayabank.ph/savings, mayabank.ph/highinterestsavings |
+| GoTyme GoalSave | 3.0% p.a. flat since Jan 1, 2026 (was 3.5%) | none | accrues daily on the end-of-day balance, credited on the 1st of the next month | 365 | 20% | gotyme.com.ph/save-and-invest, gotyme.com.ph/account-terms-and-conditions |
+Picking MariBank, Maya or GoTyme as the bank on an allocation that has no rate yet fills in that preset automatically (allocations that already have a rate are never touched).
+
+## Upgrading existing data
+New fields (all optional): `intPreset`, `intDays` (365/360), `intCreditDay`, `intAnchor`, `intTiers`, `intTierMode`, `intHist`, `intLast`. On the first open, each allocation keeps the schedule it was on (a monthly one keeps its credit day, a yearly one its anniversary). `lastAccr` now means "interest has been processed through this date".
+
+## Tests (v49)
+Both `app/` and `app-min/`: `smoke.js` 47/47 (run with `VER=v49`), `density.js` 47/47, `csp.js` 92/92, `v46.js` 99/99, `v48.js` 75/75 (run with `VER=v49`) and the new **`v49.js` 62/62** (worked examples at the centavo, deposits/withdrawals, tiers, 360-day, 31st anchoring, catch-up idempotence incl. a one-year gap, estimates, legacy payload, ⚙ panel, calculator, files). Results are in `_smoketest/v49-app-*-results.txt` and `_smoketest/v49-app-min-*-results.txt`. Screenshots: `_visual/v49/`.
+
+## Limits
+- The banks do not publish how they round. v49 credits whole centavos rounded to the nearest and carries the remainder, so over a month it can differ from the bank's statement by a centavo or two.
+- Only fully elapsed days are accrued (through yesterday). Today's interest shows tomorrow.
+- A deposit or withdrawal is dated the day the app saw it saved. If you log last week's deposit today, it counts from today.
+- Maya's boost changes month to month; type your current boosted rate into the first band. A Maya page footnote mentions 3.5% above ₱100,000; the base-rate text says 3% on the whole balance, so the preset uses 3%.
+- Withholding tax is a flat %. The "Est. interest" total is an estimate from today's balance and settings.
+- Not tested on Safari/iPhone.
+
+## Building
+Edit `app/`, then run `python3 make/make_min.py`. Do not run `make/make_app.py`. `v48-snapshot/` is the untouched v48 source.
+
+---
+
+# Earlier: v48 — how to deploy
 
 v48 = v47 plus a rebuilt **Corporate salary** section (Expenses tab → Corporate Salary): correct 2026 rates, take-home per payday, a **day-off picker**, weekend/holiday payday shift, allowances & deductions, the ₱90,000 cap, a payslip check and auto-logging your salary. Same security policy (no inline styles or scripts), no database change.
 
