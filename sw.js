@@ -17,7 +17,7 @@
 //    reload; otherwise it activates on the next cold start. clients.claim()
 //    runs on activate so the new worker controls open pages right away.
 // ═══════════════════════════════════════════════════════════════
-const CACHE = 'gilbert-expenses-v47';
+const CACHE = 'gilbert-expenses-v48';
 
 // How long a page load waits for the network before falling back to the cached
 // shell. Long enough that a normal mobile connection is never cut short, short
@@ -28,14 +28,14 @@ const NAV_TIMEOUT_MS = 3000;
 const APP_SHELL = [
   './',
   './index.html',
-  './app-early.js?v47',
-  './app.css?v47',
-  './app.js?v47',
+  './app-early.js?v48',
+  './app.css?v48',
+  './app.js?v48',
   './manifest.json',
   './favicon-32.png',
   './favicon-16.png',
   './apple-touch-icon.png',
-  './fonts/fonts.css?v47',
+  './fonts/fonts.css?v48',
   './fonts/DMMono-400-latin-ext.woff2',
   './fonts/DMMono-400-latin.woff2',
   './fonts/DMMono-500-latin-ext.woff2',
@@ -51,9 +51,9 @@ const APP_SHELL = [
 // install on its own.
 // v43: the app is split into index.html + app-early.js + app.css + app.js;
 // without any of these there is no app, so all four are required.
-// The ?v47 query is bumped with CACHE on every release, so a new index.html
+// The ?v48 query is bumped with CACHE on every release, so a new index.html
 // never pairs with a stale cached app.js (static files are cache-first).
-const APP_SHELL_REQUIRED = ['./', './index.html', './app-early.js?v47', './app.css?v47', './app.js?v47'];
+const APP_SHELL_REQUIRED = ['./', './index.html', './app-early.js?v48', './app.css?v48', './app.js?v48'];
 
 // Cache writes used to be fired and forgotten:
 //     caches.open(CACHE).then((cache) => cache.put(req, copy));

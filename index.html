@@ -22,10 +22,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <!-- Apply saved theme BEFORE first paint so there's no dark→light flash -->
-<script src="app-early.js?v47"></script>
+<script src="app-early.js?v48"></script>
 
-<link rel="stylesheet" href="fonts/fonts.css?v47">
-<link rel="stylesheet" href="app.css?v47">
+<link rel="stylesheet" href="fonts/fonts.css?v48">
+<link rel="stylesheet" href="app.css?v48">
 </head>
 <body>
 
@@ -655,9 +655,13 @@
             <div data-st="s80" data-sd="d5" id="corpDaysLeft">—</div>
           </div>
         </div>
+        <div class="corp-note corp-shift-note" id="corpShiftNote"></div>
+
+        <!-- v48: take-home per payday (filled by corpRenderTakeHome) -->
+        <div class="corp-th" id="corpTakeHome"></div>
 
         <div class="corp-monthly-row">
-          <span data-st="s93" data-sd="d6">Monthly total (15th + 30th)</span>
+          <span data-st="s93" data-sd="d6">Monthly gross (15th + 30th, before deductions)</span>
           <span data-st="s92" id="corpMonthlyTotal">₱0.00</span>
         </div>
 
@@ -698,9 +702,75 @@
           </div>
         </div>
 
+        <!-- ── v48: settings ─────────────────────────────── -->
+        <details class="corp-sub" data-k="settings">
+          <summary><span>⚙️ Payday &amp; deduction settings</span><span class="corp-sum-hint" id="corpHintSettings"></span></summary>
+          <div class="corp-sub-body">
+            <label class="corp-field"><span class="input-label">When a payday falls on a Saturday, Sunday or a holiday you marked</span>
+              <select id="corpShiftSel" class="nec-cat-input" data-onchange="corpSetOpt" data-onchange-args='["shift","$this.value"]'>
+                <option value="prev">Paid the working day before (most common)</option>
+                <option value="next">Paid the working day after</option>
+                <option value="none">Paid on the date anyway</option>
+              </select></label>
+            <label class="corp-field"><span class="input-label">Gov&rsquo;t contributions, tax and monthly items are taken</span>
+              <select id="corpSplitSel" class="nec-cat-input" data-onchange="corpSetOpt" data-onchange-args='["split","$this.value"]'>
+                <option value="even">Half on the 15th, half on the 30th (most common)</option>
+                <option value="first">All on the 15th</option>
+                <option value="second">All on the 30th</option>
+              </select></label>
+            <label class="corp-field"><span class="input-label">Daily rate (for absences and the overtime calculator)</span>
+              <select id="corpBasisSel" class="nec-cat-input" data-onchange="corpSetOpt" data-onchange-args='["basis","$this.value"]'>
+                <option value="261">Monthly × 12 ÷ 261 (5 days a week)</option>
+                <option value="313">Monthly × 12 ÷ 313 (6 days a week)</option>
+                <option value="365">Monthly × 12 ÷ 365</option>
+                <option value="cutoff">Cutoff pay ÷ my working days in that cutoff</option>
+              </select></label>
+            <div class="corp-note">Your HR or payslip tells you which one your employer uses. The cutoffs are the 1st–15th (paid on the 15th) and the 16th–end of the month (paid on the 30th).</div>
+          </div>
+        </details>
+
+        <!-- ── v48: day-off picker ───────────────────────── -->
+        <details class="corp-sub" data-k="days">
+          <summary><span>🗓️ Days off &amp; working days</span><span class="corp-sum-hint" id="corpHintDays"></span></summary>
+          <div class="corp-sub-body" id="corpDaysBox"></div>
+        </details>
+
+        <!-- ── v48: allowances & deductions ──────────────── -->
+        <details class="corp-sub" data-k="items">
+          <summary><span>💼 Allowances &amp; deductions</span><span class="corp-sum-hint" id="corpHintItems"></span></summary>
+          <div class="corp-sub-body">
+            <div id="corpItemsBox"></div>
+            <div class="corp-add-row">
+              <select id="corpItemPreset" class="nec-cat-input" aria-label="What to add">
+                <optgroup label="Non-taxable allowances (de minimis)">
+                  <option value="rice">Rice subsidy (tax-free up to ₱2,000/mo)</option>
+                  <option value="clothing">Uniform / clothing (up to ₱6,000/yr)</option>
+                  <option value="laundry">Laundry (up to ₱300/mo)</option>
+                  <option value="medical">Medical cash allowance (up to ₱250/mo)</option>
+                  <option value="ntother">Other non-taxable allowance</option>
+                </optgroup>
+                <optgroup label="Taxable">
+                  <option value="taxable">Taxable allowance (transport, load, meal…)</option>
+                </optgroup>
+                <optgroup label="Deductions">
+                  <option value="hmo">HMO (your share)</option>
+                  <option value="sssloan">SSS loan</option>
+                  <option value="pagibigloan">Pag-IBIG loan</option>
+                  <option value="coloan">Company loan / cash advance</option>
+                  <option value="tardy">Absences / tardiness (₱ amount)</option>
+                  <option value="dedother">Other deduction</option>
+                </optgroup>
+              </select>
+              <button type="button" class="ldg-btn primary" data-action="corpItemAdd">+ Add</button>
+            </div>
+            <div class="corp-note">Whole-day absences are easier on the 🗓️ calendar: mark the date as Absent and it is deducted at your daily rate.</div>
+          </div>
+        </details>
+
         <!-- ── 1. GOVERNMENT CONTRIBUTIONS ───────────────── -->
-        <div class="corp-sub-section">
-          <div class="corp-sub-title">📋 Gov't Contributions <span data-st="s96" data-sd="d16">(SSS · PhilHealth · Pag-IBIG)</span></div>
+        <details class="corp-sub" data-k="contrib">
+          <summary><span>📋 Gov&rsquo;t contributions</span><span class="corp-sum-hint" id="corpHintContrib"></span></summary>
+          <div class="corp-sub-body">
           <div data-st="s97">
             <table class="contrib-table">
               <thead>
@@ -718,39 +788,26 @@
             </table>
           </div>
           <div id="govtContribNetNote" data-st="s99" data-sd="d8"></div>
-        </div>
-
-        <!-- ── 2. 13TH MONTH PAY ──────────────────────────── -->
-        <div class="corp-sub-section">
-          <div class="corp-sub-title">🎁 13th Month Pay Estimator</div>
-          <div class="input-block" data-st="s44">
-            <label class="input-label">Months worked this year</label>
-            <div class="input-row" data-st="s90">
-              <div class="input-prefix" data-st="s91">months</div>
-              <input class="big-input" type="number" id="corp13thMonths" placeholder="12"
-                min="1" max="12" step="1" value="12" inputmode="numeric"
-                data-oninput="__h61" data-st="s91">
-            </div>
+          <div class="corp-note">Rates: SSS 15% of your salary credit (you 5%, employer 10%), ₱5,000–₱35,000, since January 2025. PhilHealth 5% of basic pay, ₱10,000–₱100,000, split 50/50. Pag-IBIG 2% each on up to ₱10,000, since February 2024.</div>
           </div>
-          <div data-st="s100">
-            <div data-st="s101" data-sd="d8">Estimated 13th Month Pay</div>
-            <div data-st="s92" data-sd="d15" id="corp13thAmount">₱—</div>
-            <div data-st="s34" data-sd="d8" id="corp13thNote">
-              Tax-exempt up to ₱90,000 (combined with other benefits) · Released on or before Dec 24
-            </div>
-          </div>
-        </div>
+        </details>
 
         <!-- ── 3. BIR WITHHOLDING TAX ─────────────────────── -->
-        <div class="corp-sub-section">
-          <div class="corp-sub-title">
-            📊 BIR Withholding Tax
-            <span data-st="s96" data-sd="d16">(TRAIN Law 2023+)</span>
-          </div>
+        <details class="corp-sub" data-k="tax">
+          <summary><span>📊 BIR withholding tax <span class="corp-muted">(2023+ table)</span></span><span class="corp-sum-hint" id="corpHintTax"></span></summary>
+          <div class="corp-sub-body">
           <div data-st="s102" data-sd="d0">
             <div class="corp-calc-row">
               <span data-st="s93">Gross monthly salary</span>
               <span data-st="s80" id="corpTaxGross">₱—</span>
+            </div>
+            <div class="corp-calc-row corp-hide" id="corpTaxAllowRow">
+              <span data-st="s93">Plus: taxable allowances</span>
+              <span class="corp-plus" id="corpTaxAllow">—</span>
+            </div>
+            <div class="corp-calc-row corp-hide" id="corpTaxAbsRow">
+              <span data-st="s93">Less: absences / tardiness this month</span>
+              <span class="corp-minus" id="corpTaxAbs">—</span>
             </div>
             <div class="corp-calc-row">
               <span data-st="s93">Less: mandatory contributions</span>
@@ -776,11 +833,80 @@
               Enter salary above to compute
             </div>
           </div>
-        </div>
+          </div>
+        </details>
+
+        <!-- ── 2. 13TH MONTH PAY + BONUSES + ₱90k CAP ───── -->
+        <details class="corp-sub" data-k="cap">
+          <summary><span>🎁 13th month, bonuses &amp; ₱90k cap</span><span class="corp-sum-hint" id="corpHintCap"></span></summary>
+          <div class="corp-sub-body">
+          <div class="input-block" data-st="s44">
+            <label class="input-label">Months worked this year</label>
+            <div class="input-row" data-st="s90">
+              <div class="input-prefix" data-st="s91">months</div>
+              <input class="big-input" type="number" id="corp13thMonths" placeholder="12"
+                min="1" max="12" step="1" value="12" inputmode="numeric"
+                data-oninput="__h61" data-st="s91">
+            </div>
+          </div>
+          <div data-st="s100">
+            <div data-st="s101" data-sd="d8">Estimated 13th Month Pay</div>
+            <div data-st="s92" data-sd="d15" id="corp13thAmount">₱—</div>
+            <div data-st="s34" data-sd="d8" id="corp13thNote">
+              Tax-exempt up to ₱90,000 (combined with other benefits) · Released on or before Dec 24
+            </div>
+          </div>
+            <div class="corp-items-h">₱90,000 tax-free cap (13th month + other benefits, combined)</div>
+            <div id="corpCapBox"></div>
+            <div class="corp-items-h">Bonuses this year</div>
+            <div id="corpBonusBox"></div>
+            <div class="corp-add-row">
+              <select id="corpBonusPreset" class="nec-cat-input" aria-label="Bonus type">
+                <option value="Christmas bonus">Christmas bonus</option>
+                <option value="Productivity incentive">Productivity incentive</option>
+                <option value="Performance bonus">Performance bonus</option>
+                <option value="Anniversary / loyalty award">Anniversary / loyalty award</option>
+                <option value="Cash gift">Cash gift</option>
+                <option value="Other bonus">Other bonus</option>
+              </select>
+              <button type="button" class="ldg-btn primary" data-action="corpBonusAdd">+ Add bonus</button>
+            </div>
+          </div>
+        </details>
+
+        <!-- ── v48: payslip check ────────────────────────── -->
+        <details class="corp-sub" data-k="slip">
+          <summary><span>🧾 Payslip check</span><span class="corp-sum-hint" id="corpHintSlip"></span></summary>
+          <div class="corp-sub-body">
+            <label class="corp-field"><span class="input-label">Which payday</span>
+              <select id="corpSlipCut" class="nec-cat-input" data-onchange="corpSlipPreview"></select></label>
+            <div class="corp-slip-grid">
+              <label class="corp-field"><span class="input-label">Basic pay</span><input class="nec-amt-input" type="number" id="corpSlip_basic" min="0" step="0.01" inputmode="decimal" data-oninput="corpSlipPreview"></label>
+              <label class="corp-field"><span class="input-label">Allowances</span><input class="nec-amt-input" type="number" id="corpSlip_allow" min="0" step="0.01" inputmode="decimal" data-oninput="corpSlipPreview"></label>
+              <label class="corp-field"><span class="input-label">Absences / tardiness</span><input class="nec-amt-input" type="number" id="corpSlip_absent" min="0" step="0.01" inputmode="decimal" data-oninput="corpSlipPreview"></label>
+              <label class="corp-field"><span class="input-label">SSS</span><input class="nec-amt-input" type="number" id="corpSlip_sss" min="0" step="0.01" inputmode="decimal" data-oninput="corpSlipPreview"></label>
+              <label class="corp-field"><span class="input-label">PhilHealth</span><input class="nec-amt-input" type="number" id="corpSlip_ph" min="0" step="0.01" inputmode="decimal" data-oninput="corpSlipPreview"></label>
+              <label class="corp-field"><span class="input-label">Pag-IBIG</span><input class="nec-amt-input" type="number" id="corpSlip_pib" min="0" step="0.01" inputmode="decimal" data-oninput="corpSlipPreview"></label>
+              <label class="corp-field"><span class="input-label">Withholding tax</span><input class="nec-amt-input" type="number" id="corpSlip_tax" min="0" step="0.01" inputmode="decimal" data-oninput="corpSlipPreview"></label>
+              <label class="corp-field"><span class="input-label">Other deductions</span><input class="nec-amt-input" type="number" id="corpSlip_other" min="0" step="0.01" inputmode="decimal" data-oninput="corpSlipPreview"></label>
+              <label class="corp-field corp-slip-net"><span class="input-label">Net pay</span><input class="nec-amt-input" type="number" id="corpSlip_net" min="0" step="0.01" inputmode="decimal" data-oninput="corpSlipPreview"></label>
+            </div>
+            <div id="corpSlipResult"></div>
+            <button type="button" class="ldg-btn primary" data-action="corpSlipSave">✓ Compare &amp; save</button>
+            <div class="corp-items-h">History</div>
+            <div id="corpSlipHistory"></div>
+          </div>
+        </details>
 
         <!-- OVERTIME PAY CALCULATOR — lives inside corp salary since it uses your corporate daily rate -->
-        <div data-st="s108">
-          <div data-st="s109" data-sd="d8">⏰ Overtime Pay Calculator (DOLE)</div>
+        <details class="corp-sub" data-k="ot">
+          <summary><span>⏰ Overtime pay calculator (DOLE)</span></summary>
+          <div class="corp-sub-body">
+          <div class="input-block corp-ot-date">
+            <label class="input-label" for="otDate">Date worked (sets the day type from your days off)</label>
+            <input class="nec-cat-input corp-date" type="date" id="otDate" data-onchange="corpOtDateChanged">
+            <div class="corp-note" id="otDateNote"></div>
+          </div>
 
           <div data-st="s110" data-sd="d0">
             <div class="input-block" data-st="s111">
@@ -789,6 +915,7 @@
                 <div class="input-prefix">₱/day</div>
                 <input class="big-input" type="number" id="otDailyRate" min="0" step="1" inputmode="decimal" placeholder="e.g. 800" data-oninput="otCalc">
               </div>
+              <button type="button" class="ldg-btn corp-use-rate" data-action="corpUseDailyRate">Use my corporate daily rate</button>
             </div>
             <div class="input-block" data-st="s111">
               <label class="input-label">Hours worked</label>
@@ -843,11 +970,13 @@
           <div data-st="s118" data-sd="d8">
             📌 Regular-day OT = hourly × 125%. Rest/special holiday = 130% first 8 hrs, 169% OT. Regular holiday = 200% (260% OT). Night differential (DOLE minimum 10%) applies only to hours worked 10 PM–6 AM and stacks on the day-type/OT rate — enter your % and night hours above.
           </div>
-        </div>
+          </div>
+        </details>
 
         <!-- VAT CALCULATOR -->
-        <div data-st="s108">
-          <div data-st="s109" data-sd="d8">% VAT Calculator (12%)</div>
+        <details class="corp-sub" data-k="vat">
+          <summary><span>% VAT calculator (12%)</span></summary>
+          <div class="corp-sub-body">
           <div class="input-block" data-st="s89">
             <label class="input-label">Price (VAT-inclusive)</label>
             <div class="input-row" data-st="s119">
@@ -870,7 +999,8 @@
               <div data-st="s125" data-sd="d2" id="vatTotal">₱—</div>
             </div>
           </div>
-        </div>
+          </div>
+        </details>
 
       </div>
       <div id="corpDisabledMsg" data-st="s126" data-sd="d6">
@@ -2023,7 +2153,7 @@
       <div class="cal-days-row" id="calDaysGrid"></div>
       <div class="cal-legend">
         <div class="cal-legend-item">
-          <div class="cal-legend-dot" data-st="s254"></div>Corporate (15th/30th)
+          <div class="cal-legend-dot" data-st="s254"></div>Corporate payday (15th/30th, moved off weekends)
         </div>
         <div class="cal-legend-item">
           <div class="cal-legend-dot" data-st="s255"></div>VA payday
@@ -2037,6 +2167,8 @@
         <div class="cal-legend-item">
           <span data-st="s258" data-sd="d27">●</span>&nbsp;Bill due
         </div>
+        <div class="cal-legend-item"><div class="cal-legend-dot corp-off-key"></div>Corporate day off</div>
+        <div class="cal-legend-item"><div class="cal-legend-dot corp-hol-key"></div>Holiday you marked</div>
       </div>
 
       <!-- ── CASH FLOW TIMELINE ──────────────────────────────── -->
@@ -2375,6 +2507,7 @@
             <option value="semimonthly">Twice a month (15th &amp; last day)</option>
             <option value="biweekly">Every 2 weeks</option>
             <option value="weekly">Every week</option>
+            <option value="corppay">Corporate paydays (15th &amp; 30th, moved off weekends)</option>
           </select></label>
         <label class="rec-f" id="recDayWrap"><span>Day of the month (29–31 = last day of short months)</span>
           <input id="recDay" class="ldg-in" type="number" inputmode="numeric" min="1" max="31" step="1" data-oninput="recFormChanged"></label>
@@ -2399,6 +2532,6 @@
   </div>
 </div>
 
-<script src="app.js?v47"></script>
+<script src="app.js?v48"></script>
 </body>
 </html>

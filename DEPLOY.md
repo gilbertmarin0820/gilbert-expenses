@@ -1,4 +1,50 @@
-# Gilbert Expenses v47: how to deploy
+# Gilbert Expenses v48: how to deploy
+
+v48 = v47 plus a rebuilt **Corporate salary** section (Expenses tab → Corporate Salary): correct 2026 rates, take-home per payday, a **day-off picker**, weekend/holiday payday shift, allowances & deductions, the ₱90,000 cap, a payslip check and auto-logging your salary. Same security policy (no inline styles or scripts), no database change.
+
+## v48 in one minute
+1. Upload the contents of `gibsxpenses-v48.zip` to the root of the `gilbert-expenses` repo, replacing `index.html`, `sw.js`, `app.css`, `app.js`, `app-early.js` and `fonts/`. Keep your icons and `manifest.json`.
+2. No database change. The new settings sync through the same encrypted cloud copy.
+3. Open the app and tap the "Update ready" bar (or close and reopen it twice). The cache is now `gilbert-expenses-v48`.
+
+## Rates (checked Dec 2026, sources are in comments in `app.js`)
+- **BIR withholding tax: fixed a real bug.** v47 used the 2018–2022 table (20/25/30/32/35%). v48 uses the **2023-onwards table** (RR 11-2018 Annex "E"): monthly ₱0 up to ₱20,833; 15% over ₱20,833; ₱1,875 + 20% over ₱33,333; ₱8,541.80 + 25% over ₱66,667; ₱33,541.80 + 30% over ₱166,667; ₱183,541.80 + 35% over ₱666,667.
+- **SSS** (Circular 2024-006, RA 11199; unchanged for 2026): 15% of MSC, you 5%, employer 10%. MSC ₱5,000–₱35,000 in ₱500 steps. The part above ₱20,000 goes to the MPF. EC is ₱10 below ₱15,000 MSC, ₱30 from ₱15,000.
+- **PhilHealth** (RA 11223, Circular 2020-0005, Advisories 2025-0002 and 2026-0042): 5% of basic pay, floor ₱10,000, ceiling ₱100,000, split 50/50.
+- **Pag-IBIG** (HDMF Circular 460, Feb 2024): 2% each on up to ₱10,000 (max ₱200 each). You pay 1% if your pay is ₱1,500 or less.
+- **₱90,000 cap** (NIRC Sec. 32(B)(7)(e) as amended by TRAIN, RR 11-2018): 13th month **plus** other bonuses and benefits, combined. De minimis ceilings: rice ₱2,000/month, uniform ₱6,000/year, laundry ₱300/month, medical allowance for dependents ₱1,500/semester. Any amount above a ceiling counts toward the ₱90,000 cap.
+
+## What's new (all inside the Corporate Salary section; each part is a collapsible row with a short summary)
+- **Take-home per payday.** A card shows each payday's real date, the net amount, the period it covers and its working days, plus the month total and a "See the breakdown" table. Contributions and tax are split **evenly** by default. You can change that in ⚙️ Payday & deduction settings to "all on the 15th" or "all on the 30th".
+- **Weekend/holiday payday shift.** A payday on a Saturday, Sunday or a holiday you marked moves to the **previous working day** (default). You can choose next working day or no shift instead. This applies to the countdown, the Plan calendar, cash flow, free-to-spend and the cutoff counter.
+- **🗓️ Days off & working days (day-off picker).** Tap your usual weekly days off (none are picked at first). The month calendar below lets you change any single date. In **Day off / working** mode, tapping a date flips it. Changed dates get a purple outline, and tapping again goes back to your weekly pattern. **Holiday** mode cycles regular → special → none. **Absent** mode marks an absence (only on a working day). It shows working days for 1–15 and 16–end. It also drives absence deductions, the daily rate (optional "cutoff pay ÷ working days"), the overtime calculator's day type (a new date field: a day off becomes "rest day", a holiday on a day off becomes "holiday + rest day") and grey/marked days on the Plan calendar. "Clear this month's changes" resets only that month. Days off never move a payday; only weekends and holidays do.
+- **Allowances & deductions.** Add from presets (rice, clothing, laundry, medical, other non-taxable, taxable allowance, HMO, SSS/Pag-IBIG/company loans, tardiness, other). Set each one per cutoff or per month. Taxable ones feed into withholding tax. Amounts over a de minimis limit are flagged.
+- **13th month, bonuses & ₱90k cap.** Add this year's bonuses. A bar shows what's counted, the room left, and any taxable excess with an extra-tax estimate.
+- **Payslip check.** Pick a payday and type the lines from your payslip (blank lines are skipped). Lines more than ₱5 off the estimate are highlighted. "Compare & save" keeps a history; checking the same payday again replaces it.
+- **Auto-log my take-home.** One switch creates a v46 recurring *income* rule on your corporate paydays. It posts on the shifted date with the current take-home and never posts the same payday twice, even if you change the shift setting later.
+- **Cash flow and free-to-spend now use the take-home (net)**, not the gross.
+- The assistant has a new read-only tool, `corporate_pay` (take-home per payday, days off, payslip differences). It respects "labels only".
+
+## New saved keys (in backup, cloud sync and per profile)
+`va_corp_pay` (settings, allowances/deductions, bonuses), `va_corp_days` (weekly days off, date changes, holidays, absences), `va_corp_payslips` (payslip history). `va_corp_ui` (which rows are open) stays on the device only.
+
+## Tests (v48)
+Both `app/` and `app-min/`: `smoke.js` 47/47 (run with `VER=v48`), `density.js` 47/47, `csp.js` 92/92, `v46.js` 99/99, and the new **`v48.js` 75/75** (rates, shift, take-home, cap, payslip, day-off picker, OT, auto-log, sync keys, AI tool, 44 px tap targets at 375 px in compact/comfortable/spacious and dark/light/amoled, 1280 px). Zero CSP violations and zero JS errors. Results are saved in `_smoketest/v48-app-*-results.txt` and `_smoketest/v48-app-min-*-results.txt`. Screenshots: `_visual/v48/` (390 and 1280 px, dark and light), made by `_smoketest/v48shots.js`.
+
+## Limits
+- Cutoffs are assumed to be 1–15 (paid on the 15th) and 16–end (paid on the 30th, or the last day of February), with no payroll lag.
+- Contributions are computed on your basic monthly salary. Tax uses the monthly table on the whole month and is then split by your setting. Your payroll may do it slightly differently; use the payslip check to see the difference.
+- Holidays are only the ones you mark (there's no built-in holiday list). The payday shift only looks at weekends and marked holidays.
+- The auto-logged amount is the take-home at the time it posts. Nothing runs while the app is closed; missed paydays are caught up when you open the app.
+- The Net Summary's corporate range is still the gross.
+- Not tested on Safari/iPhone.
+
+## Building
+Edit `app/`, then run `python3 make/make_min.py`. Do not run `make/make_app.py`. `v47-snapshot/` is the untouched v47 source.
+
+---
+
+# Earlier: v47
 
 v47 = v46 plus one layout change: **CC Split, Hangout and Plan are one column on every screen size.** Nothing else changed: same features, data and security policy.
 
