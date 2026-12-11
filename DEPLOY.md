@@ -1,4 +1,38 @@
-# Gilbert Expenses v49: how to deploy
+# Gilbert Expenses v50: how to deploy
+
+v50 = v49 plus **back-dated deposits and withdrawals** on each Savings Allocation, and a **Safari/iPhone (WebKit) pass** with fixes. Same security policy (no inline styles or scripts), no database change.
+
+## v50 in one minute
+1. Upload the contents of `gibsxpenses-v50.zip` to the root of the `gilbert-expenses` repo, replacing `index.html`, `sw.js`, `app.css`, `app.js`, `app-early.js` and `fonts/`. Keep your icons and `manifest.json`.
+2. No database change. The new fields (`intOpen`, `intLog`, `intSet`) are added inside each allocation in the same encrypted cloud copy. v48/v49 data and backups still load, and the v49 fields are kept up to date so an older copy of the app still works.
+3. Open the app and tap the "Update ready" bar (or close and reopen it twice). The cache is now `gilbert-expenses-v50`.
+
+## Back-dated deposits / withdrawals
+- Each allocation has a **± Deposit** button next to ⚙. It opens: Deposit/Withdrawal, amount (a minus amount is always a withdrawal), a **date** (default today; future dates refused; up to 2 years back) and an optional note, plus a history list (date, ±amount, note) with ✕ to delete.
+- The interest is **rebuilt** from an opening balance, every dated change and the settings history. A deposit logged late gives exactly the same balance as one logged on the day, including correcting a monthly credit that was already posted. Deleting an entry recomputes (Undo brings it back). Re-running is idempotent.
+- Settings stay **non-retroactive**: a rate/tax/schedule change applies from the day you make it (kept in `intSet`).
+- Typing a new balance in the balance box is still a change dated **today** (it becomes a "balance edited" entry).
+
+## Safari / iPhone fixes (found with Playwright WebKit, iPhone 13 emulation, not a physical iPhone)
+- Dropdowns (interest schedule, deposit type, category, ledger, bill settings, month/profile pickers) rendered as WebKit's light native control with nearly unreadable text. They now use `appearance: none` with the app's own arrow, the same as the other dropdowns. "monthly" is no longer cut off as "monthl".
+- WebKit spin buttons hid the digits in the narrow interest %/tax % boxes; removed there (iOS has none anyway).
+- `88dvh` / `100dvh` now have a `vh` fallback for iOS before 15.4.
+- Service-worker registration now ignores a missing registration object instead of throwing.
+
+## Tests (v50)
+Chromium, both `app/` and `app-min/`: smoke 47/47, density 47/47, csp 92/92, v46 99/99, v48 75/75, v49 62/62, **v50 33/33**. WebKit (iPhone 13) on `app-min/`: see `_smoketest/wk-v50-app-min-*-results.txt` and the new `wk-checks.js`. Screenshots: `_visual/v50/`.
+
+## Limits
+- A deposit dated before the app's interest history began (for a v49 allocation, that is the day v50 first opened it) is added as "that deposit plus its own interest since that date". Deleting it reverts exactly.
+- Dates go back two years at most.
+- Safari checks were done in WebKit emulation, not on a real iPhone.
+
+## Building
+Edit `app/`, then run `python3 make/make_min.py`. Do not run `make/make_app.py`. `v49-snapshot/` is the untouched v49 source.
+
+---
+
+# Earlier: v49 — how to deploy
 
 v49 = v48 plus **bank-style savings interest**. The interest on each Savings Allocation is now worked out the way MariBank, Maya and GoTyme do it: every day on that day's balance, credited on the bank's schedule, with your own tax %, a 365/360-day option and tiered rates. Same security policy (no inline styles or scripts), no database change.
 
