@@ -1,4 +1,24 @@
-# Gilbert Expenses v50: how to deploy
+# Gilbert Expenses v51: how to deploy
+
+v51 = v50 plus one bug fix: **amounts showed as 0.00 after a reload.** No database change.
+
+## v51 in one minute
+1. Upload `app.js`, `index.html` and `sw.js` to the root of the `gilbert-expenses` repo, replacing the old ones. Keep your `app-early.js`, `app.css`, `fonts/`, icons and `manifest.json` (unchanged; only their `?v51` query changed).
+2. Open the app and tap the "Update ready" bar (or close and reopen it twice). The cache is now `gilbert-expenses-v51`.
+
+## The fix
+- The comma formatter turns typed `5000` into `5,000`, and that string is what gets saved. On the next render, rows are built as `<input type="number" value="5,000">`. A number field can't hold a comma, so the browser blanked it before the formatter turned the field into a text box, and the formatter copied the blank. The saved amount was never lost (totals still counted it), only the box showed the `0.00` placeholder.
+- The formatter now falls back to the field's `value` attribute when the browser has blanked it. One line, in the money-input block near the end of `app.js`:
+  `const p=m.value!==""?m.value:m.getAttribute("value")||"";`
+- Affected every list row with an amount: Savings allocations, bills, debts owed, CC Split stores, Hangout items, goals (target and saved), sinking funds, wishlist, What-If purchases, subscriptions, installments and debt payoff.
+- **Readable source:** this was patched in the minified `app.js`. Make the same change in `app/app.js` (the `if (m.type === "number")` branch of the money formatter) before you next run `make/make_min.py`, or the fix will be lost.
+
+## Tests (v51)
+Chromium: typed 5000 into all 19 amount rows, reloaded. Before: 19 of 19 blank. After: 19 of 19 show `5,000`. No JS errors. (Run without your `app-early.js`, which I didn't have.)
+
+---
+
+# Earlier: v50 — how to deploy
 
 v50 = v49 plus **back-dated deposits and withdrawals** on each Savings Allocation, and a **Safari/iPhone (WebKit) pass** with fixes. Same security policy (no inline styles or scripts), no database change.
 
